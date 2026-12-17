@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Observatory Twins — Spot the Difference</title>
+<style>
+body{margin:0;background:#10162e;color:#f2ead8;font-family:Georgia,serif;display:flex;flex-direction:column;align-items:center}
+h1{margin:10px 0 0;font-size:32px;letter-spacing:4px}
+.sub{color:#a8b6d8;margin:2px 0 8px;font-size:15px}
+canvas{border:3px solid #c9a44a;border-radius:10px;box-shadow:0 0 44px #000;cursor:crosshair}
+.hud{display:flex;gap:18px;margin:10px;font-size:17px;align-items:center;flex-wrap:wrap;justify-content:center}
+button{background:#c9a44a;border:0;padding:8px 16px;border-radius:6px;font-weight:bold;cursor:pointer;font-family:inherit}
+#msg{color:#ffd98a;min-height:22px}
+</style></head>
+<body>
+<h1>OBSERVATORY TWINS</h1>
+<div class="sub">Two star-chart postcards, eight differences. Click a difference on either picture. H = hint · R = restart</div>
+<canvas id="c" width="920" height="600"></canvas>
+<div class="hud">
+<span id="left">Differences left: 8</span>
+<span id="found">Found: 0 / 8</span>
+<span id="time">Time: 0:00</span>
+<span id="miss">Misses: 0</span>
+<button onclick="hint()">Hint</button>
+<button onclick="reset()">New postcards</button>
+</div>
+<div id="msg">The night astronomer swears the sky did not change. She is lying eight times.</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=920,H=600,PW=440,PH=470,OY=90,LX=10,RX=470;
+const DIFFS=[
+ {x:382,y:64,r:34,label:'the moon lost its rays'},
+ {x:66,y:118,r:30,label:'a cloud vanished'},
+ {x:120,y:210,r:34,label:'the dome stripes changed colour'},
+ {x:120,y:128,r:26,label:'the telescope lamp went dark'},
+ {x:300,y:330,r:36,label:'the lake boat lost its sail stripe'},
+ {x:205,y:392,r:30,label:'a buoy changed colour'},
+ {x:352,y:180,r:30,label:'an owl is missing'},
+ {x:60,y:420,r:34,label:'the observatory cat disappeared'},
+];
+let found=new Set(),misses=0,start=Date.now(),won=false,hintAt=0,hintIdx=-1;
+const params=new URLSearchParams(location.search);
+if(params.get('shot')==='play'){found=new Set([0,2,4]);}
+if(params.get('shot')==='end'){found=new Set([0,1,2,3,4,5,6,7]);won=true;}
+
+function circle(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
+function tri(x1,y1,x2,y2,x3,y3,c){ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);ctx.closePath();ctx.fill();}
+function cloud(x,y,s){
+  circle(x,y,22*s,'#dfe6f5');circle(x+26*s,y+4*s,17*s,'#dfe6f5');
+  circle(x-26*s,y+5*s,16*s,'#dfe6f5');rect(x-38*s,y,76*s,14*s,'#dfe6f5');
+}
+function owl(x,y){
+  ctx.strokeStyle='#e8dcc0';ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(x-10,y,10,0,7);ctx.stroke();
+  ctx.beginPath();ctx.arc(x+10,y,10,0,7);ctx.stroke();
+  circle(x-10,y,3,'#ffd166');circle(x+10,y,3,'#ffd166');
+}
+function boat(x,y,hull,stripe){
+  ctx.fillStyle=hull;ctx.beginPath();
+  ctx.moveTo(x-52,y);ctx.lineTo(x+52,y);ctx.lineTo(x+34,y+30);ctx.lineTo(x-34,y+30);
+  ctx.closePath();ctx.fill();
+  rect(x-3,y-74,6,74,'#6b4a2a');
+  tri(x+5,y-72,x+5,y-8,x+48,y-8,'#f5ecd7');
+  if(stripe)rect(x+5,y-40,30,10,'#d64541');
+  tri(x-5,y-64,x-5,y-8,x-40,y-8,'#e8d9a8');
+}
+function scene(ox,right){
+  for(let i=0;i<PH;i++){
+    const t=i/PH;
+    ctx.fillStyle=t<0.56?`rgb(${18+30*t|0},${24+40*t|0},${58+60*t|0})`:(t<0.8?'#1d3a5f':'#16294a');
+    ctx.fillRect(ox,OY+i,PW,1);
+  }
+  ctx.fillStyle='#ffffff';
+  for(let i=0;i<70;i++){
+    const sx=ox+((i*67)%420)+10, sy=OY+((i*37)%240)+10;
+    ctx.fillRect(sx,sy,i%5===0?3:2,i%5===0?3:2);
+  }
+  if(!right){
+    ctx.strokeStyle='#f4d98a';ctx.lineWidth=5;
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      ctx.beginPath();
+      ctx.moveTo(ox+382+Math.cos(a)*30,OY+64+Math.sin(a)*30);
+      ctx.lineTo(ox+382+Math.cos(a)*44,OY+64+Math.sin(a)*44);
+      ctx.stroke();
+    }
+  }
+  circle(ox+382,OY+64,26,'#f7e7b4');
+  circle(ox+370,OY+56,6,'#e3d09a');circle(ox+392,OY+74,4,'#e3d09a');
+  cloud(ox+210,OY+58,1);cloud(ox+330,OY+120,0.8);
+  if(!right)cloud(ox+66,OY+118,0.75);
+  tri(ox,OY+264,ox+150,OY+170,ox+300,OY+264,'#2e4a3a');
+  tri(ox+180,OY+264,ox+330,OY+190,ox+440,OY+264,'#274233');
+  const stripe=right?'#2a9d8f':'#d64541';
+  rect(ox+96,OY+150,48,150,'#e8e2d4');
+  rect(ox+96,OY+178,48,26,stripe);
+  rect(ox+96,OY+230,48,26,stripe);
+  ctx.fillStyle='#33506b';ctx.beginPath();
+  ctx.arc(ox+120,OY+150,34,Math.PI,0);ctx.fill();
+  rect(ox+104,OY+112,32,28,right?'#5b6b7a':'#ffe08a');
+  tri(ox+98,OY+112,ox+142,OY+112,ox+120,OY+84,'#8a4a3a');
+  rect(ox+112,OY+268,16,32,'#33506b');
+  tri(ox+60,OY+330,ox+180,OY+330,ox+120,OY+296,'#5a6a7d');
+  rect(ox,OY+430,PW,40,'#4a3a28');
+  for(let i=0;i<8;i++)rect(ox+i*58,OY+430,4,40,'#3a2c1e');
+  boat(ox+300,OY+330,'#7a3a4a',!right);
+  boat(ox+150,OY+368,'#2a5a7a',true);
+  ctx.strokeStyle='#8fb6d8';ctx.lineWidth=3;
+  for(let i=0;i<14;i++){
+    const x=ox+24+((i*67)%400),y=OY+300+((i*37)%110);
+    ctx.beginPath();ctx.arc(x-13,y-13,x+13,y+13,0.3,2.8);ctx.stroke();
+  }
+  tri(ox+205,OY+368,ox+188,OY+408,ox+222,OY+408,right?'#f4b942':'#d64541');
+  rect(ox+196,OY+388,18,8,'#ffffff');
+  owl(ox+250,OY+96);owl(ox+292,OY+140);
+  if(!right){
+    owl(ox+352,OY+180);
+    circle(ox+60,OY+412,17,'#2b2b3d');
+    circle(ox+60,OY+392,13,'#2b2b3d');
+    tri(ox+50,OY+384,ox+54,OY+368,ox+60,OY+380,'#2b2b3d');
+    tri(ox+62,OY+380,ox+68,OY+368,ox+72,OY+384,'#2b2b3d');
+    circle(ox+55,OY+390,2.5,'#ffd166');circle(ox+65,OY+390,2.5,'#ffd166');
+  }
+  ctx.strokeStyle='#c9a44a';ctx.lineWidth=4;
+  ctx.strokeRect(ox+2,OY+2,PW-4,PH-4);
+}
+function draw(){
+  ctx.fillStyle='#10162e';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#f2ead8';ctx.font='bold 26px Georgia';ctx.textAlign='center';
+  ctx.fillText('LEFT POSTCARD',LX+PW/2,36);
+  ctx.fillText('RIGHT POSTCARD',RX+PW/2,36);
+  ctx.fillStyle='#a8b6d8';ctx.font='17px Georgia';
+  ctx.fillText('find 8 differences - click either side',W/2,64);
+  scene(LX,false);scene(RX,true);
+  for(const i of found){
+    const d=DIFFS[i];
+    for(const ox of [LX,RX]){
+      ctx.strokeStyle='#2ee66b';ctx.lineWidth=5;
+      ctx.beginPath();ctx.arc(ox+d.x,OY+d.y,d.r,0,7);ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ox+d.x-9,OY+d.y-d.r-14);
+      ctx.lineTo(ox+d.x-2,OY+d.y-d.r-6);
+      ctx.lineTo(ox+d.x+11,OY+d.y-d.r-22);
+      ctx.stroke();
+    }
+  }
+  if(hintIdx>=0&&Date.now()-hintAt<1600){
+    const d=DIFFS[hintIdx];
+    ctx.strokeStyle='#ffd166';ctx.lineWidth=4;ctx.setLineDash([8,6]);
+    ctx.beginPath();ctx.arc(LX+d.x,OY+d.y,d.r+10,0,7);ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.fillStyle='#ffd98a';ctx.font='19px Georgia';
+  ctx.fillText(`Differences left: ${8-found.size}    Found: ${found.size} / 8`,W/2,578);
+  if(won){
+    ctx.fillStyle='#0a1024';ctx.fillRect(160,210,600,170);
+    ctx.strokeStyle='#c9a44a';ctx.lineWidth=3;ctx.strokeRect(160,210,600,170);
+    ctx.fillStyle='#ffd98a';ctx.font='bold 40px Georgia';
+    ctx.fillText('ALL 8 FOUND!',W/2,272);
+    ctx.fillStyle='#f2ead8';ctx.font='19px Georgia';
+    ctx.fillText('The astronomer admits everything. Press R to play again.',W/2,322);
+  }
+  document.getElementById('left').textContent='Differences left: '+(8-found.size);
+  document.getElementById('found').textContent=`Found: ${found.size} / 8`;
+  document.getElementById('miss').textContent='Misses: '+misses;
+}
+function tick(){
+  if(!won){
+    const s=Math.floor((Date.now()-start)/1000);
+    document.getElementById('time').textContent=`Time: ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+  }
+  draw();
+  requestAnimationFrame(tick);
+}
+cv.addEventListener('click',e=>{
+  if(won)return;
+  const rect2=cv.getBoundingClientRect();
+  const mx=(e.clientX-rect2.left)*(W/rect2.width);
+  const my=(e.clientY-rect2.top)*(H/rect2.height);
+  const ox=mx<RX?LX:RX;
+  const px=mx-ox,py=my-OY;
+  for(let i=0;i<DIFFS.length;i++){
+    const d=DIFFS[i];
+    if(!found.has(i)&&Math.hypot(px-d.x,py-d.y)<=d.r){
+      found.add(i);
+      document.getElementById('msg').textContent='Found: '+d.label+'.';
+      if(found.size===8){won=true;document.getElementById('msg').textContent='All eight found. The sky confesses.';}
+      draw();return;
+    }
+  }
+  misses++;
+  document.getElementById('msg').textContent='Not there. The stars are patient; be patient too.';
+  draw();
+});
+function hint(){
+  const rest=DIFFS.map((d,i)=>i).filter(i=>!found.has(i));
+  if(!rest.length)return;
+  hintIdx=rest[0];hintAt=Date.now();
+  document.getElementById('msg').textContent='Hint: look for where '+DIFFS[hintIdx].label+'.';
+  draw();
+}
+function reset(){
+  found=new Set();misses=0;start=Date.now();won=false;hintIdx=-1;
+  document.getElementById('msg').textContent='Fresh postcards. Eight lies, same sky.';
+  draw();
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='h'||e.key==='H')hint();
+  if(e.key==='r'||e.key==='R')reset();
+});
+draw();tick();
+</script>
+</body></html>
